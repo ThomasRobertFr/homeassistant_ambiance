@@ -1,0 +1,65 @@
+# An example room file (a bedroom). Copy it to <config>/ambiance/bedroom.yaml, replace the light
+# entities with yours, then add the room in Settings > Devices & services > Add integration > Ambiance
+# with that file. Format: custom_components/ambiance/README.md. Always quote times ("07:00"), or YAML
+# reads them as numbers.
+
+enabled: false                 # test mode: everything is computed, nothing is sent. Remove when it looks right.
+lights:
+  ceiling: light.bedroom_ceiling
+  bedside: light.bedside_lamp
+  dome: light.dome_lamp
+timeline:
+  - at: "00:00"
+    name: Deep night
+    ladder: night
+    fade: "00:10"
+    ceiling: off
+    bedside: {b: 1, rgb: [255, 28, 1]}
+    dome: off
+  - at: "07:00"
+    name: Wake-up
+    fade: "00:30"
+    ceiling: off
+    bedside: {b: 67, k: 2000}
+    dome: off
+  - at: "09:30"
+    name: Day
+    fade: "01:00"
+    ease: ease-in-out
+    ceiling: {b: 100}
+    bedside: {b: 100, k: 3400}
+    dome: {b: 100, rgb: [255, 170, 90]}
+  - at: "sunset in 17:30..20:00"     # follows the sun, kept between 17:30 and 20:00
+    name: Evening
+    fade: full                       # ramps over the whole afternoon
+    ease: {b: ease-in, colour: ease-in-out}
+    ceiling: {b: 60}
+    bedside: {b: 100, k: 2300}
+    dome: {b: 100, rgb: [255, 127, 0]}
+  - at: "21:00"
+    name: Night
+    fade: "01:00"
+    ceiling: off
+    bedside: {b: 60, k: 2200}
+    dome: {b: 13, rgb: [255, 90, 0]}
+  - at: "22:30"
+    name: Sleep
+    ladder: night
+    fade: full
+    ceiling: off
+    bedside: {b: 1, rgb: [255, 28, 1]}
+    dome: {b: 1, rgb: [255, 40, 0]}
+presets:
+  Reading: {bedside: {b: 100, k: 3000}}
+  Full: {ceiling: {b: 100}, bedside: {b: 100, k: 4000}, dome: {b: 100, k: 4000}}
+ladders:
+  default: {up: [bright, Full], down: [{step: dim, span: 2}]}
+  night:
+    up:
+      - {name: Nightlight, span: 2, bedside: {b: 25, k: 2000}}
+      - Reading
+    down: [dim]
+wake:
+  duration: "00:30"
+  start: {bedside: {b: 1, rgb: [255, 40, 0]}}
+  order: [bedside, dome, ceiling]

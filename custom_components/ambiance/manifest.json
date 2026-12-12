@@ -1,0 +1,21 @@
+{
+  "domain": "ambiance",
+  "name": "Ambiance",
+  "codeowners": [
+    "@ThomasRobertFr"
+  ],
+  "config_flow": true,
+  "dependencies": [
+    "http",
+    "frontend",
+    "websocket_api"
+  ],
+  "documentation": "https://www.thomas-robert.fr/ha/ambiance/",
+  "integration_type": "device",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/ThomasRobertFr/homeassistant_ambiance/issues",
+  "requirements": [
+    "ruamel.yaml>=0.18"
+  ],
+  "version": "1.0.0"
+}

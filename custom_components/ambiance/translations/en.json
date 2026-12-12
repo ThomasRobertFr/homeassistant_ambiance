@@ -1,0 +1,261 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "New Ambiance room",
+        "description": "A room follows a timeline of lighting states over the day. Its settings live in a YAML file that the Ambiance panel (in the sidebar) edits.{error}",
+        "data": {
+          "name": "Name",
+          "lights": "Lamps",
+          "area": "Area",
+          "file": "Room file"
+        },
+        "data_description": {
+          "name": "The room's device name. Its room light takes it (Living Room gives light.living_room).",
+          "lights": "The room's lamps. Needed for a new file, which starts with a simple day and evening; ignored when the file already exists.",
+          "area": "Optional. The area of the room's device.",
+          "file": "Path in the config folder. Leave empty for {default_file}. An existing file must be a valid room."
+        }
+      }
+    },
+    "error": {
+      "file_outside": "The file must be inside the config folder, outside hidden folders.",
+      "file_not_yaml": "The file must end in .yaml.",
+      "file_in_use": "Another room already uses this file.",
+      "lights_required": "Pick the room's lamps: the file doesn't exist yet.",
+      "light_is_room": "A room's lamps can't include an Ambiance room light.",
+      "invalid_room": "This room is refused (see above).",
+      "write_failed": "The file couldn't be written (see above)."
+    },
+    "abort": {
+      "already_configured": "A room with this name already exists."
+    }
+  },
+  "issues": {
+    "room_config": {
+      "title": "Ambiance: {room} has a config error",
+      "description": "Its file, {file}, was refused:\n\n{error}\n\nFix it in the Ambiance panel, or by hand followed by the `ambiance.reload` action. Until then the room keeps its previous config, or stays unavailable if it never loaded."
+    }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "name": "Ambiance"
+      }
+    },
+    "switch": {
+      "auto": {
+        "name": "Ambiance auto"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Ambiance"
+      }
+    }
+  },
+  "services": {
+    "room_on": {
+      "name": "Room on",
+      "description": "Turn the room on in auto (or with a preset). Resumes auto from any mode.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Seconds to reach the first state"
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Use this preset instead of auto"
+        }
+      }
+    },
+    "room_off": {
+      "name": "Room off",
+      "description": "Turn every lamp of the room off.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Fade-out in seconds"
+        }
+      }
+    },
+    "set_preset": {
+      "name": "Set preset",
+      "description": "Apply a named preset (stops auto).",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "preset": {
+          "name": "Preset",
+          "description": "Preset name"
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Seconds"
+        }
+      }
+    },
+    "set_auto": {
+      "name": "Resume auto",
+      "description": "Resume auto if the room is on. Does nothing when it is off.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        }
+      }
+    },
+    "wake": {
+      "name": "Wake up",
+      "description": "Ramp the room from off to its timeline state. Does nothing if the room is already on.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "HH:MM, default from the room's wake config"
+        },
+        "start": {
+          "name": "Start",
+          "description": "Per-lamp start targets; unlisted lamps start off"
+        },
+        "order": {
+          "name": "Order",
+          "description": "Lamps in the order they come on"
+        },
+        "ease": {
+          "name": "Easing",
+          "description": "linear, ease-in, ... or bezier(x1, y1, x2, y2)"
+        }
+      }
+    },
+    "capture": {
+      "name": "Capture",
+      "description": "Return the room's live lamp states as ambiance targets, to paste into the room's file.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        }
+      }
+    },
+    "reload": {
+      "name": "Reload",
+      "description": "Re-read the rooms' files (every room, or the targeted ones). A file with an error is refused and its room keeps its previous config."
+    },
+    "room_toggle": {
+      "name": "Room toggle",
+      "description": "Turn the room off if any of its lamps is on, otherwise turn it on in auto. Meant for wall switches.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "transition": {
+          "name": "Transition (on)",
+          "description": "Seconds to reach the first state when turning on"
+        },
+        "transition_off": {
+          "name": "Transition (off)",
+          "description": "Fade-out in seconds when turning off"
+        }
+      }
+    },
+    "dim": {
+      "name": "Dim step",
+      "description": "One dimmer press. In auto, moves along the room's ladder (+ up, - down, in rungs); up from off turns the room on at the bottom of the ladder; in manual or preset, shifts every lit lamp's perceived brightness.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "step": {
+          "name": "Step",
+          "description": "Rungs, e.g. 0.5 or -0.5"
+        }
+      }
+    },
+    "dim_start": {
+      "name": "Dim start (hold)",
+      "description": "Start moving continuously along the ladder until dim_stop.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "direction": {
+          "name": "Direction",
+          "description": "up or down"
+        }
+      }
+    },
+    "dim_stop": {
+      "name": "Dim stop (release)",
+      "description": "Stop a hold where it is.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        }
+      }
+    },
+    "set_level": {
+      "name": "Set level",
+      "description": "Jump to a ladder position (0 = plain auto).",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "level": {
+          "name": "Level",
+          "description": "Rungs above (+) or below (-) auto"
+        }
+      }
+    },
+    "preview": {
+      "name": "Preview",
+      "description": "Show targets on the room's lamps (used by the editor). Keeps the room's mode; the scheduler and manual detection pause until preview_end, a room action, or 2 minutes without an update.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "lights": {
+          "name": "Lights",
+          "description": "Targets by entity id, in the room file's format"
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Seconds"
+        }
+      }
+    },
+    "preview_end": {
+      "name": "End preview",
+      "description": "Stop the editor preview and put the lamps back as the room's mode wants them.",
+      "fields": {
+        "room": {
+          "name": "Room",
+          "description": "Room key (its name in snake_case, e.g. living_room). Or pick the room's device, one of its entities, or its area as the target."
+        },
+        "transition": {
+          "name": "Transition",
+          "description": "Seconds"
+        }
+      }
+    }
+  }
+}

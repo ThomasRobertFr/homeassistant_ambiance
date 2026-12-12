@@ -1,0 +1,46 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 6 * * 1"   # weekly, to catch Home Assistant changes
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Tests, ruff, example room
+        run: ./tools/checks.sh
+
+  integration:
+    # Inside a real Home Assistant (latest release). The tests skip themselves
+    # without the plugin, so -rs plus the grep turns a skip into a failure.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Integration tests
+        shell: bash   # -eo pipefail: a failing pytest fails the step despite tee
+        run: |
+          uv run -p 3.14 --no-project --with pytest-homeassistant-custom-component \
+            --with home-assistant-frontend --with ruamel.yaml --with pyyaml \
+            pytest -p no:cacheprovider -p pytest_homeassistant_custom_component \
+            -o asyncio_mode=auto tests/ambiance/test_integration.py -q -rs | tee out.txt
+          ! grep -q "SKIPPED" out.txt
+
+  hassfest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: hacs/action@main
+        with:
+          category: integration
