@@ -4,7 +4,9 @@
 [![Validate](https://github.com/ThomasRobertFr/homeassistant_ambiance/actions/workflows/validate.yml/badge.svg)](https://github.com/ThomasRobertFr/homeassistant_ambiance/actions/workflows/validate.yml)
 [![License: MIT](https://img.shields.io/github/license/ThomasRobertFr/homeassistant_ambiance)](https://github.com/ThomasRobertFr/homeassistant_ambiance/blob/main/LICENSE)
 
-![A bedroom's day in Ambiance's editor: the ceiling, bedside and dome lamps each follow their own brightness, colour and effect from keyframe to keyframe](custom_components/ambiance/docs/timeline.svg)
+[![Try the live demo of Ambiance, in your browser](custom_components/ambiance/docs/live-demo.svg)](https://www.thomas-robert.fr/ha/demo/#ambiance)
+
+[![A living room's day in Ambiance's editor: the spots, the wall calendar and the sofa lamp, then the table, stairs, dragon and lava lamps, each following its own brightness, colour and effect from keyframe to keyframe](custom_components/ambiance/docs/living-room.svg)](https://www.thomas-robert.fr/ha/demo/#ambiance)
 
 **Design how each room should feel at every moment of the day, and let Home
 Assistant play it.**

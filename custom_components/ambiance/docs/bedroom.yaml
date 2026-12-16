@@ -1,4 +1,4 @@
-# A real bedroom's room file: the one drawn in the README's picture (tools/ambiance_demo.py).
+# A real bedroom's room file: the one drawn in the README's picture (tools/ambiance_ui/).
 lights:
   ceiling: light.bedroom_ceiling     # brightness only
   bedside: light.bedside_lamp        # colour and colour temperature

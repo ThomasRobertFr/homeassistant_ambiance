@@ -1,74 +1,11 @@
-# /// script
-# requires-python = ">=3.12"
-# dependencies = ["ruamel.yaml>=0.18", "astral>=3.2"]
-# ///
-"""Run Ambiance's editor panel without Home Assistant, on room files, for screenshots and demos.
-
-    cd tools && uv run ambiance_demo.py ../custom_components/ambiance/docs/bedroom.yaml
-    # then open http://localhost:8765/
-    # exports into --out, as SVG (the page's script lists the options):
-    # http://localhost:8765/?export=timeline.svg
-    # http://localhost:8765/?export=dimmer.svg&levels=-3,-2,-1,0,1,2,3
-    # http://localhost:8765/?export=keyframe.svg&panel=kfPanel&sel=4
-    # http://localhost:8765/?sel=4 opens it with keyframe 4 selected (for screenshots)
-
-The page is the real www/editor.html, answered by the integration's own engine.py and
-yamlio.py. The lamps are made up from the room file (colour and effects as the targets
-use them); nothing is sent anywhere, and Save only reports what it would write. Sun times
-use --lat, --lon and --tz (Paris by default), on --date (today by default).
-
-The page can post files back: `fetch("/out/<name>", {method: "POST", body})` writes
-<name> into --out (used to export the timeline as SVG for the docs), and GET /out/<name> shows it.
-"""
-
-from __future__ import annotations
-
-import argparse
-import importlib.util
-import json
-import sys
-from datetime import date
-from functools import lru_cache
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from zoneinfo import ZoneInfo
-
-from astral import Observer
-from astral.sun import sunrise, sunset
-
-PKG = Path(__file__).resolve().parent.parent / "custom_components" / "ambiance"
-
-
-def _load(name: str, file: str):
-    spec = importlib.util.spec_from_file_location(name, PKG / file)
-    mod = importlib.util.module_from_spec(spec)
-    sys.modules[name] = mod
-    spec.loader.exec_module(mod)
-    return mod
-
-
-engine = _load("ambiance_engine", "engine.py")
-yamlio = _load("ambiance_yamlio", "yamlio.py")
-rooms = _load("ambiance_rooms", "rooms.py")
-
-HOST = r"""<!doctype html><meta charset="utf-8"><title>Ambiance (demo)</title>
-<style>html,body,iframe{margin:0;border:0;width:100%;height:100%;display:block}</style>
-<script>
-// Stands in for Home Assistant's frontend connection, which the panel borrows from its parent.
-window.hassConnection = Promise.resolve({conn: {sendMessagePromise: async (msg) => {
-  const r = await fetch("/ws", {method: "POST", body: JSON.stringify(msg)});
-  const j = await r.json();
-  if (!r.ok) throw {code: j.code, message: j.message};
-  return j;
-}}});
-
-// Exports, posted to /out/<name> (all standalone SVGs on a white card):
+// The docs' pictures, drawn by the real editor (loaded by index.html when the address has ?export= or ?sel=).
+// Exports are posted to serve.py's /out/<name> (--export-dir), all standalone SVGs on a white card:
 //   ?export=timeline.svg                         the day's timeline (no keyframe selected)
 //   ?export=dimmer.svg&levels=-3,-2,-1,0,1,2,3    the day at each dimmer level, stacked
 //   ?export=keyframe.svg&panel=kfPanel&sel=4      an HTML panel, with keyframe 4 selected
 const Q = new URLSearchParams(location.search);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const frame = () => document.querySelector("iframe");
+const frame = () => document.getElementById("panel");
 const bigSvg = () => [...frame().contentDocument.querySelectorAll("svg")]
   .sort((x, y) => y.querySelectorAll("*").length - x.querySelectorAll("*").length)[0];
 
@@ -90,6 +27,7 @@ function inlineSvg(src) {  // the timeline <svg>: computed presentation styles i
     }
     out.removeAttribute("class");
   });
+  for (const n of [...clone.querySelectorAll('[stroke="var(--now)"]')]) n.remove();  // the demo's "now" line
   for (const t of [...clone.querySelectorAll("text")])
     if (t.textContent === "new" || t.textContent === "+") (t.closest("g") || t).remove();
   const vb = src.getAttribute("viewBox"), [, , w, h] = vb.split(" ").map(Number);
@@ -199,129 +137,12 @@ async function runExport(name) {
   await wait(800);
   const out = Q.get("levels") ? await dimmer(Q.get("levels").split(",").map(Number))
     : Q.get("panel") ? await panel(Q.get("panel"), Q.get("sel")) : await timeline();
-  await fetch("/out/" + name, {method: "POST", body: out});
+  await fetch("out/" + name, {method: "POST", body: out});
   document.title = "exported " + name;
 }
-if (Q.get("export")) addEventListener("load", () => runExport(Q.get("export")));
-else if (Q.get("sel")) addEventListener("load", async () => {  // ?sel=4: open with keyframe 4 selected
+if (Q.get("export")) runExport(Q.get("export"));
+else if (Q.get("sel")) (async () => {  // ?sel=4: open with keyframe 4 selected
   for (let i = 0; i < 100 && !frame().contentDocument?.querySelector("svg text"); i++) await wait(100);
   await wait(500);
   frame().contentWindow.eval(`S.sel = ${+Q.get("sel")}; renderPanels(); drawTimeline();`);
-});
-</script><iframe src="/editor.html"></iframe>"""
-
-
-def lights_of(cfg: dict) -> list[dict]:
-    """Made-up lamps: colour modes and effects from what the room files ask of them."""
-    out = {}
-    for body in cfg.values():
-        lamps = body.get("lights") or {}
-        targets = [kf for kf in body.get("timeline") or []] + list((body.get("presets") or {}).values())
-        for key, ent in lamps.items():
-            used = [t.get(key) for t in targets if isinstance(t.get(key), dict)]
-            modes = ["brightness"]
-            if any("rgb" in t or "effect" in t for t in used):
-                modes = ["color_temp", "rgb"]
-            elif any("k" in t for t in used):
-                modes = ["color_temp"]
-            if not used and any(t.get(key) == "on" for t in targets):
-                modes = ["onoff"]
-            effects = sorted({t["effect"] for t in used if "effect" in t})
-            out[ent] = {"entity_id": ent, "name": key.replace("_", " ").capitalize(), "modes": modes,
-                        "kmin": 2000, "kmax": 6500, "effects": effects, "state": "off"}
-    return sorted(out.values(), key=lambda x: x["name"].lower())
-
-
-def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("files", nargs="+", type=Path, help="room files")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--lat", type=float, default=48.85)
-    ap.add_argument("--lon", type=float, default=2.35)
-    ap.add_argument("--tz", default="Europe/Paris")
-    ap.add_argument("--date", type=date.fromisoformat, help="the day shown (default: today)")
-    ap.add_argument("--out", type=Path, default=Path("."), help="where the page's /out/<name> posts go")
-    args = ap.parse_args()
-    tz, observer = ZoneInfo(args.tz), Observer(args.lat, args.lon)
-
-    @lru_cache(maxsize=1024)
-    def sun(day: date):
-        return sunrise(observer, day).astimezone(tz), sunset(observer, day).astimezone(tz)
-
-    paths = {rooms.slugify(f.stem, "room"): f for f in args.files}
-    cfg = {key: yamlio.to_plain(yamlio.load_doc(p)) for key, p in paths.items()}
-
-    def day(msg) -> date:
-        return date.fromisoformat(msg["date"]) if msg.get("date") else (args.date or date.today())
-
-    def answer(msg: dict):
-        t = msg["type"].removeprefix("ambiance/editor/")
-        if t == "config":
-            return {"config": cfg, "mtime": {k: 0 for k in cfg}, "default_fade": engine.DEFAULT_FADE_MIN,
-                    "easings": list(engine.EASINGS), "ha_error": None,
-                    "names": {k: k.replace("_", " ").title() for k in cfg}}
-        if t == "lights":
-            return {"lights": lights_of(cfg)}
-        if t == "preview":
-            try:
-                return yamlio.preview(msg["room"], msg["body"], day(msg), tz, sun, float(msg.get("level") or 0))
-            except engine.ConfigError as err:
-                return {"error": str(err)}
-        if t == "state_at":
-            return {"state": yamlio.state_at(msg["room"], msg["body"], day(msg), float(msg["minute"]), tz, sun,
-                                             float(msg.get("level") or 0))}
-        if t == "range":
-            return yamlio.dim_range(msg["room"], msg["body"], day(msg), float(msg["minute"]), tz, sun)
-        if t == "resolve":
-            return {"minute": yamlio.resolve_at(msg["at"], day(msg), sun)}
-        if t == "save":
-            errors = yamlio.validate_all(msg["config"], sun)
-            if errors:
-                raise ValueError("\n".join(f"{k}: {v}" for k, v in errors.items()))
-            return {"saved": [], "mtime": {k: 0 for k in cfg}, "demo": "nothing written"}
-        if t in ("live", "live_end"):
-            return {}
-        raise ValueError(f"unknown command {t}")
-
-    class Handler(BaseHTTPRequestHandler):
-        def _send(self, code: int, body: bytes, ctype: str) -> None:
-            self.send_response(code)
-            self.send_header("Content-Type", ctype)
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(body)
-
-        def do_GET(self):  # noqa: N802
-            if self.path.split("?")[0] in ("/", "/index.html"):
-                self._send(200, HOST.encode(), "text/html; charset=utf-8")
-            elif self.path.startswith("/out/"):  # what the page posted, to look at it
-                f = args.out / Path(self.path.split("?")[0].removeprefix("/out/")).name
-                ctype = "image/svg+xml" if f.suffix == ".svg" else "application/octet-stream"
-                self._send(200, f.read_bytes(), ctype) if f.exists() else self._send(404, b"not found", "text/plain")
-            elif self.path.split("?")[0] == "/editor.html":
-                self._send(200, (PKG / "www" / "editor.html").read_bytes(), "text/html; charset=utf-8")
-            else:
-                self._send(404, b"not found", "text/plain")
-
-        def do_POST(self):  # noqa: N802
-            body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-            if self.path.startswith("/out/"):
-                name = Path(self.path.removeprefix("/out/")).name
-                (args.out / name).write_bytes(body)
-                print(f"wrote {args.out / name}")
-                self._send(200, b"{}", "application/json")
-                return
-            try:
-                self._send(200, json.dumps(answer(json.loads(body))).encode(), "application/json")
-            except Exception as err:  # noqa: BLE001 - shown in the page, like HA's errors
-                self._send(400, json.dumps({"code": "invalid", "message": str(err)}).encode(), "application/json")
-
-        def log_message(self, *a):  # quiet
-            pass
-
-    print(f"Ambiance demo on http://localhost:{args.port}/ ({', '.join(paths)})")
-    ThreadingHTTPServer(("127.0.0.1", args.port), Handler).serve_forever()
-
-
-if __name__ == "__main__":
-    main()
+})();
