@@ -118,6 +118,7 @@ def _write_rooms(paths: dict[str, Path], cfg: dict, mtimes: dict) -> tuple[list[
 
 
 def _paths(m) -> dict[str, Path]:
+    """Every room's file. Resolving reads the disk: call it in the executor."""
     out = {}
     for key in m.entries:
         try:
@@ -137,7 +138,7 @@ def _paths(m) -> dict[str, Path]:
 async def ws_config(hass: HomeAssistant, connection, msg) -> None:
     m = hass.data[DOMAIN]
     try:
-        out = await hass.async_add_executor_job(_read_rooms, _paths(m))
+        out = await hass.async_add_executor_job(lambda: _read_rooms(_paths(m)))
     except Exception as err:  # noqa: BLE001
         _error(connection, msg, err)
         return
@@ -240,7 +241,7 @@ def ws_resolve(hass: HomeAssistant, connection, msg) -> None:
 async def ws_save(hass: HomeAssistant, connection, msg) -> None:
     """Validate, write the changed rooms (comments kept), then reload them."""
     m, _tz, sun = _ctx(hass)
-    paths = _paths(m)
+    paths = await hass.async_add_executor_job(_paths, m)  # Path.resolve() reads the disk
     unknown = set(msg["config"]) - set(paths)
     if unknown:
         connection.send_error(msg["id"], "invalid",

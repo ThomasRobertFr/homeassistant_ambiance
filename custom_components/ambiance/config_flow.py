@@ -8,6 +8,7 @@ starter day (two keyframes) that the editor panel then refines.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 import voluptuous as vol
@@ -47,6 +48,15 @@ def _write_new_room(path, body: dict) -> None:
         f.write(R.STARTER_HEADER + yamlio.dump(doc))
 
 
+def _resolve_unused(config_dir: str, rel: str, files: dict[str, str]) -> Path:
+    """The room file's path, refused if another room (title -> file) already uses it."""
+    path = R.resolve(config_dir, rel)
+    for title, other in files.items():
+        if R.resolve(config_dir, other) == path:
+            raise R.RoomFileError("file_in_use", f"{rel!r} is already the file of {title}")
+    return path
+
+
 class AmbianceConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -70,7 +80,8 @@ class AmbianceConfigFlow(ConfigFlow, domain=DOMAIN):
                 placeholders["error"] = f"\n\n**{err}**"
             else:
                 if body is not None:
-                    path = R.resolve(self.hass.config.config_dir, rel)
+                    path = await self.hass.async_add_executor_job(
+                        R.resolve, self.hass.config.config_dir, rel)
                     try:
                         await self.hass.async_add_executor_job(_write_new_room, path, body)
                     except OSError as err:
@@ -88,11 +99,10 @@ class AmbianceConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _room_body(self, key: str, name: str, rel: str, lights: list[str]) -> dict | None:
         """Check the room; return the starter file to write, or None to keep an existing file."""
-        path = R.resolve(self.hass.config.config_dir, rel)
-        for entry in self._async_current_entries(include_ignore=False):
-            other = entry.data.get(CONF_FILE)
-            if other and R.resolve(self.hass.config.config_dir, other) == path:
-                raise R.RoomFileError("file_in_use", f"{rel!r} is already the file of {entry.title}")
+        # Resolving reads the disk (symlinks): do it, and the clash check, in the executor.
+        files = {e.title: e.data[CONF_FILE] for e in self._async_current_entries(include_ignore=False)
+                 if e.data.get(CONF_FILE)}
+        path = await self.hass.async_add_executor_job(_resolve_unused, self.hass.config.config_dir, rel, files)
         others = {k: ctl.room for k, ctl in self.hass.data.get(DOMAIN).rooms.items()} \
             if self.hass.data.get(DOMAIN) else {}
 
