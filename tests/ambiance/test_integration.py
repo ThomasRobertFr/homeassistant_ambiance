@@ -251,6 +251,17 @@ async def test_reload_keeps_the_previous_config_on_error(hass, lamps):
     assert ir.async_get(hass).async_get_issue(DOMAIN, "room_config_bedroom") is not None
 
 
+async def test_reload_is_for_admins_only(hass, lamps, hass_read_only_user):
+    from homeassistant.core import Context
+    from homeassistant.exceptions import Unauthorized
+
+    _write(hass, "ambiance/bedroom.yaml", ROOM)
+    await _add(hass, name="Bedroom")
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(DOMAIN, "reload", {}, blocking=True,
+                                       context=Context(user_id=hass_read_only_user.id))
+
+
 async def test_second_room_with_a_shared_lamp_is_refused(hass, lamps):
     _write(hass, "ambiance/bedroom.yaml", ROOM)
     await _add(hass, name="Bedroom")

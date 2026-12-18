@@ -42,6 +42,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers import target as target_helper
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.helpers.typing import ConfigType
@@ -537,7 +538,8 @@ def _register_services(hass: HomeAssistant, m: AmbianceManager) -> None:
                                  supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "capture", capture, SCHEMA_ROOM,
                                  supports_response=SupportsResponse.ONLY)
-    hass.services.async_register(DOMAIN, "reload", reload, SCHEMA_ROOM)
+    # Admin only, like core's reload services: it re-reads the room files.
+    async_register_admin_service(hass, DOMAIN, "reload", reload, SCHEMA_ROOM)
     hass.services.async_register(DOMAIN, "preview", preview, SCHEMA_PREVIEW)
     hass.services.async_register(DOMAIN, "preview_end", preview_end, SCHEMA_PREVIEW_END)
     hass.services.async_register(DOMAIN, "dim", dim, SCHEMA_DIM)

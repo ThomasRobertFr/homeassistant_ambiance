@@ -51,7 +51,7 @@ Actions take the room as their **target**: its device, its room light, or an are
 | `ambiance.wake` | A wake-up ramp from off; see [wake-up](room-file.md#wake-up). Options: `duration`, `start`, `order`, `ease`. |
 | `ambiance.capture` | Returns the lamps' current states as lamp targets, ready to paste into the room file. |
 | `ambiance.preview` / `preview_end` | Shows given lamp targets on the lamps without changing the mode, then puts the room back. The editor's **Show in room** uses it. |
-| `ambiance.reload` | Re-reads the room files: every room, or the targeted ones. |
+| `ambiance.reload` | Re-reads the room files: every room, or the targeted ones. Admin users only. |
 
 ## Test mode
 
