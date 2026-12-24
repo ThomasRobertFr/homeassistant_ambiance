@@ -27,7 +27,7 @@ jobs:
         shell: bash   # -eo pipefail: a failing pytest fails the step despite tee
         run: |
           uv run -p 3.14 --no-project --with pytest-homeassistant-custom-component \
-            --with home-assistant-frontend --with ruamel.yaml --with pyyaml \
+            --with home-assistant-frontend --with ruamel.yaml --with pyyaml --with habluetooth==7.2.1 \
             pytest -p no:cacheprovider -p pytest_homeassistant_custom_component \
             -o asyncio_mode=auto tests/ambiance/test_integration.py -q -rs | tee out.txt
           ! grep -q "SKIPPED" out.txt

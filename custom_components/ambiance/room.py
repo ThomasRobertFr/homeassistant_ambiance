@@ -6,7 +6,7 @@ import asyncio
 import logging
 from collections import deque
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Collection, Optional
 
 from homeassistant.components.light import (
     ATTR_BRIGHTNESS,
@@ -86,6 +86,9 @@ class RoomController:
         self._last_sent: dict[str, Target] = {}
         self._unsub_timer: Optional[CALLBACK_TYPE] = None
         self._our_contexts: deque[str] = deque(maxlen=300)
+        # Parent of every context we send with, so that an automation can tell the lamp
+        # changes we caused (`context.parent_id` set) from a press at the switch (none).
+        self._parent_ctx_id = Context().id
         self._warned: set[str] = set()
         self._awaiting_report = False
         self.level: float = 0.0  # dimmer ladder position (auto only)
@@ -243,10 +246,17 @@ class RoomController:
     # Actions
     # ------------------------------------------------------------------ #
 
-    async def room_on(self, transition: Optional[float] = None, preset: Optional[str] = None) -> None:
-        """Turn the room on: auto (or a preset), whatever the current mode."""
+    async def room_on(self, transition: Optional[float] = None, preset: Optional[str] = None,
+                      skip: Collection[str] = ()) -> None:
+        """Turn the room on: auto (or a preset), whatever the current mode.
+
+        `skip`: lamps (entity ids) that get no command now. A wall relay that is also a
+        lamp of the room must not be sent back the state it was just switched to: over
+        a slow network that command can land after the next press, undo it, and look
+        like a press itself.
+        """
         if preset:
-            await self.set_preset(preset, transition)
+            await self.set_preset(preset, transition, skip)
             return
         was_off = self.mode == MODE_OFF
         self._set_mode(MODE_AUTO)
@@ -255,21 +265,28 @@ class RoomController:
         self._last_sent = {}
         if transition is None:
             transition = ON_FROM_OFF_TRANSITION if was_off else DEFAULT_ON_TRANSITION
-        await self._tick(initial_transition=transition)
+        await self._tick(initial_transition=transition, skip=skip)
 
-    async def room_off(self, transition: Optional[float] = None) -> None:
+    async def room_off(self, transition: Optional[float] = None,
+                       skip: Collection[str] = ()) -> None:
+        """Turn the room off (`skip`: see room_on)."""
         self._set_mode(MODE_OFF)
-        ctx = self._context()
-        data = {ATTR_ENTITY_ID: self.entity_ids}
+        lamps = [e for e in self.entity_ids if e not in skip]
+        data = {ATTR_ENTITY_ID: lamps}
         if transition:
             data[ATTR_TRANSITION] = transition
         self._last_sent = {}
-        if not self.room.enabled:
-            _LOGGER.info("%s (dry run): would turn off %s", self.key, self.entity_ids)
+        if not lamps:
             return
-        await self.hass.services.async_call("light", "turn_off", data, blocking=False, context=ctx)
+        if not self.room.enabled:
+            _LOGGER.info("%s (dry run): would turn off %s", self.key, lamps)
+            return
+        await self.hass.services.async_call(
+            "light", "turn_off", data, blocking=False, context=self._context()
+        )
 
-    async def set_preset(self, name: str, transition: Optional[float] = None) -> None:
+    async def set_preset(self, name: str, transition: Optional[float] = None,
+                         skip: Collection[str] = ()) -> None:
         if name not in self.room.presets:
             raise ValueError(f"{self.key}: no preset {name!r}")
         was_off = self.mode == MODE_OFF
@@ -281,6 +298,7 @@ class RoomController:
             self.room.presets[name],
             transition,
             force=True,
+            skip=skip,
         )
 
     async def resume_auto(self, turn_on: bool) -> None:
@@ -636,7 +654,8 @@ class RoomController:
         end = dt_util.as_utc(self.wake["began"]) + timedelta(minutes=self.wake["minutes"])
         return dt_util.as_local(end)
 
-    async def _tick(self, initial_transition: Optional[float] = None) -> None:
+    async def _tick(self, initial_transition: Optional[float] = None,
+                    skip: Collection[str] = ()) -> None:
         self._cancel_timer()
         if self._stopped or self.mode not in (MODE_AUTO, MODE_WAKE) or self.previewing:
             return
@@ -648,7 +667,7 @@ class RoomController:
         fn = self._state_fn()
         try:
             if initial_transition is not None:
-                await self._send(fn(now), initial_transition, force=True)
+                await self._send(fn(now), initial_transition, force=True, skip=skip)
                 now = self._now()
             cur = fn(now)
             # On/off and effect changes are never sent ahead (see `lookahead`):
@@ -820,17 +839,21 @@ class RoomController:
     # ------------------------------------------------------------------ #
 
     def _context(self) -> Context:
-        ctx = Context()
+        ctx = Context(parent_id=self._parent_ctx_id)
         self._our_contexts.append(ctx.id)
         return ctx
 
-    async def _send(self, targets: dict[str, Target], transition: float, force: bool = False) -> None:
+    async def _send(self, targets: dict[str, Target], transition: float, force: bool = False,
+                    skip: Collection[str] = ()) -> None:
         if self._stopped:
             return
         for lamp, tg in targets.items():
             if not force and not significant(self._last_sent.get(lamp), tg):
                 continue
             ent = self.room.lights[lamp]
+            if ent in skip:
+                self._last_sent[lamp] = tg  # taken as done: commanded again when it changes
+                continue
             st = self.hass.states.get(ent)
             if st is None or st.state == STATE_UNAVAILABLE:
                 continue  # unreachable: retried when it comes back online

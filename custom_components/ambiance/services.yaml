@@ -4,11 +4,13 @@ room_on:
     room: {required: false, example: bedroom, selector: {text: {}}}
     transition: {example: 2, selector: {number: {min: 0, max: 3600, unit_of_measurement: s}}}
     preset: {example: Reading, selector: {text: {}}}
+    skip: {example: light.wall_relay, selector: {entity: {domain: light, multiple: true}}}
 room_off:
   target: {entity: {integration: ambiance, domain: light}}
   fields:
     room: {required: false, example: bedroom, selector: {text: {}}}
     transition: {example: 600, selector: {number: {min: 0, max: 3600, unit_of_measurement: s}}}
+    skip: {example: light.wall_relay, selector: {entity: {domain: light, multiple: true}}}
 room_toggle:
   target: {entity: {integration: ambiance, domain: light}}
   fields:

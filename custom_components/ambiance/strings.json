@@ -70,6 +70,10 @@
         "preset": {
           "name": "Preset",
           "description": "Use this preset instead of auto"
+        },
+        "skip": {
+          "name": "Skip lamps",
+          "description": "Lamps of the room to send nothing to. For an automation on a wall relay that is itself a lamp of the room: skip that relay."
         }
       }
     },
@@ -84,6 +88,10 @@
         "transition": {
           "name": "Transition",
           "description": "Fade-out in seconds"
+        },
+        "skip": {
+          "name": "Skip lamps",
+          "description": "Lamps of the room to send nothing to. For an automation on a wall relay that is itself a lamp of the room: skip that relay."
         }
       }
     },

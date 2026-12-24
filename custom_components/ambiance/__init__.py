@@ -80,8 +80,10 @@ _TARGET = {vol.Optional("room"): vol.All(cv.ensure_list, [cv.string]), **cv.TARG
 # Renamed from TargetSelectorData in HA 2026.10
 _Selection = getattr(target_helper, "TargetSelection", None) or target_helper.TargetSelectorData
 _T = vol.Optional("transition")
-SCHEMA_ON = vol.Schema({**_TARGET, _T: vol.Coerce(float), vol.Optional("preset"): cv.string})
-SCHEMA_OFF = vol.Schema({**_TARGET, _T: vol.Coerce(float)})
+_SKIP = {vol.Optional("skip", default=list): cv.entity_ids}
+SCHEMA_ON = vol.Schema({**_TARGET, **_SKIP, _T: vol.Coerce(float),
+                        vol.Optional("preset"): cv.string})
+SCHEMA_OFF = vol.Schema({**_TARGET, **_SKIP, _T: vol.Coerce(float)})
 SCHEMA_TOGGLE = vol.Schema({**_TARGET, _T: vol.Coerce(float),
                             vol.Optional("transition_off"): vol.Coerce(float)})
 SCHEMA_DIM = vol.Schema({**_TARGET, vol.Optional("step", default=0.5): vol.Coerce(float)})
@@ -442,17 +444,26 @@ async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 
 def _register_services(hass: HomeAssistant, m: AmbianceManager) -> None:
+    def check_skip(keys: list[str], skip: list[str]) -> None:
+        lamps = {e for key in keys for e in m.get(key).entity_ids}
+        if unknown := sorted(set(skip) - lamps):
+            raise ServiceValidationError(f"skip: not a lamp of the room: {', '.join(unknown)}")
+
     async def room_on(call: ServiceCall) -> None:
-        for key in m.keys(call.data):
+        keys = m.keys(call.data)
+        check_skip(keys, call.data["skip"])
+        for key in keys:
             ctl = m.act(key)
             preset = call.data.get("preset")
             if preset and preset not in ctl.room.presets:
                 raise ServiceValidationError(f"{ctl.key}: no preset {preset!r}")
-            await ctl.room_on(call.data.get("transition"), preset)
+            await ctl.room_on(call.data.get("transition"), preset, call.data["skip"])
 
     async def room_off(call: ServiceCall) -> None:
-        for key in m.keys(call.data):
-            await m.act(key).room_off(call.data.get("transition"))
+        keys = m.keys(call.data)
+        check_skip(keys, call.data["skip"])
+        for key in keys:
+            await m.act(key).room_off(call.data.get("transition"), call.data["skip"])
 
     async def room_toggle(call: ServiceCall) -> ServiceResponse:
         now = {}

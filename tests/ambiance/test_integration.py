@@ -330,3 +330,85 @@ async def test_editor_saves_only_the_changed_room(hass, lamps, hass_ws_client):
     res = await ws.receive_json()
     assert not res["success"] and "already a lamp" in res["error"]["message"]
     assert office.read_text() == office_text
+
+
+# --- wall relay that is also a lamp of the room --------------------------- #
+
+RELAY_ROOM = """\
+lights:
+  relay: light.plug
+  ceiling: light.ceiling
+timeline:
+  - {at: "07:00", name: Day, relay: on, ceiling: {b: 100}}
+  - {at: "20:00", name: Evening, relay: on, ceiling: {b: 40}}
+presets:
+  Reading: {relay: on, ceiling: {b: 60}}
+"""
+
+
+def _sent_to(calls, entity_id):
+    out = []
+    for c in calls:
+        ents = c.data["service_data"].get("entity_id")
+        ents = [ents] if isinstance(ents, str) else ents or []
+        if c.data["domain"] == "light" and entity_id in ents:
+            out.append(c)
+    return out
+
+
+async def test_skip_sends_nothing_to_that_lamp(hass, lamps):
+    from homeassistant.exceptions import ServiceValidationError
+
+    _write(hass, "ambiance/kitchen.yaml", RELAY_ROOM)
+    await _add(hass, name="Kitchen")
+    for action, extra in (("room_on", {}), ("room_on", {"preset": "Reading"}), ("room_off", {})):
+        lamps.clear()
+        await hass.services.async_call(
+            DOMAIN, action, {"room": "kitchen", "skip": "light.plug", **extra}, blocking=True)
+        await hass.async_block_till_done()
+        assert _sent_to(lamps, "light.ceiling") and not _sent_to(lamps, "light.plug")
+    lamps.clear()
+    await hass.services.async_call(DOMAIN, "room_on", {"room": "kitchen"}, blocking=True)
+    await hass.async_block_till_done()
+    assert _sent_to(lamps, "light.plug")
+    # An automation can tell our commands from a press at the switch.
+    assert all(c.context.parent_id for c in _sent_to(lamps, "light.plug"))
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "room_off", {"room": "kitchen", "skip": "light.bedside"}, blocking=True)
+
+
+@pytest.mark.parametrize("skip", [False, True])
+async def test_quick_off_on_at_a_wall_relay_does_not_loop(hass, lamps, skip):
+    """Relay commands that land one press late: with `skip` there are none to land."""
+    from homeassistant.setup import async_setup_component
+
+    _write(hass, "ambiance/kitchen.yaml", RELAY_ROOM)
+    await _add(hass, name="Kitchen")
+    data = {"room": "kitchen", **({"skip": "light.plug"} if skip else {})}
+    assert await async_setup_component(hass, "automation", {"automation": {
+        "mode": "queued",
+        "triggers": [{"trigger": "state", "entity_id": "light.plug", "to": s, "id": s}
+                     for s in ("on", "off")],
+        "actions": [{"action": "ambiance.room_{{ trigger.id }}", "data": data}],
+    }})
+    attrs = {"supported_color_modes": ["onoff"]}
+    hass.states.async_set("light.plug", "on", attrs)
+    await hass.async_block_till_done()
+
+    def queued():
+        return [c.data["service"][5:] for c in _sent_to(lamps, "light.plug")]
+
+    lamps.clear()
+    for state in ("off", "on"):  # the two presses, before any command lands
+        hass.states.async_set("light.plug", state, attrs)
+        await hass.async_block_till_done()
+    landed = 0
+    while landed < len(queued()) and landed < 20:
+        hass.states.async_set("light.plug", queued()[landed], attrs)
+        await hass.async_block_till_done()
+        landed += 1
+    assert landed == (0 if skip else 20)  # without `skip`, it never ends
+    if skip:
+        assert hass.states.get("light.plug").state == "on"
+        assert hass.states.get("sensor.kitchen_ambiance").state == "auto"
